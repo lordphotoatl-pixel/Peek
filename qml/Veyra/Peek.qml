@@ -3,11 +3,12 @@
 // Based on Veyra (c) 2026 Likely7 and Veyra contributors: https://github.com/Likely7/Veyra-NRVideo
 //
 // Same layout as the original Peek: settings on the left, buttons along the bottom,
-// both hiding while you play. DLSS starts off, so the picture is plain passthrough.
+// both hiding while you play. DLSS is on by default where the card has it; off is plain passthrough.
 // Panels carry videoCover so main.cpp cuts them out of the native video window.
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
+import QtCore
 
 Window {
     id: root
@@ -92,12 +93,19 @@ Window {
         if (veyra.nrEnabled) veyra.nrEnabled = false
         if (veyra.fgEnabled) veyra.fgEnabled = false
     }
-    function toggleDlss() {
-        if (dlssOn) { plainPicture(); note.show("DLSS off"); return }
-        if (dlssInfo.available !== true) { note.show("DLSS needs an NVIDIA RTX card and its DLSS file."); return }
+    Settings { id: saved; category: "Peek"; property bool dlss: true }
+    // On by default on RTX cards, and it remembers the last choice.
+    function applyDlss() {
+        if (!saved.dlss || dlssInfo.available !== true) return
         veyra.videoSrQuality = 0            // 0 = DLSS
         veyra.srTargetFollowDisplay = true  // upscale to the screen Peek is on
         veyra.srEnabled = true
+    }
+    function toggleDlss() {
+        if (dlssOn) { saved.dlss = false; plainPicture(); note.show("DLSS off"); return }
+        if (dlssInfo.available !== true) { note.show("DLSS needs an NVIDIA RTX card and its DLSS file."); return }
+        saved.dlss = true
+        applyDlss()
         note.show(veyra.srEnabled ? "DLSS on" : "DLSS could not start")
     }
     function full() { visibility = screenSized ? Window.Windowed : Window.FullScreen }
@@ -110,13 +118,14 @@ Window {
 
     onVisibilityChanged: () => veyra.setPresentationFullscreen(root.visibility === Window.FullScreen)
     Component.onCompleted: {
-        plainPicture()
+        plainPicture(); applyDlss()
         veyra.refreshCaptureDevices(); veyra.refreshAudioDevices()
     }
     Timer { id: grace; interval: 2500; onTriggered: root.graceOver = true }
     Connections {
         target: veyra
         function onCaptureChanged() { root.pickDefaults() }
+        function onEffectCapabilitiesChanged() { if (!root.dlssOn) root.applyDlss() }   // the card is read a moment after start
         function onNotice(text, isError) { if (isError && !root.live) root.message = text; else note.show(text) }
     }
 

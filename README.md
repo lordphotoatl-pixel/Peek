@@ -1,8 +1,8 @@
 # Peek for Windows
 
 A capture card viewer by [Shenaniganz](https://shenaiganz.com). Plug in, press Start, play.
-Settings and buttons hide while you play. Record, tune the color, and see live stats. **DLSS** is an optional switch, off by default,
-that upscales the picture to your screen on NVIDIA RTX cards.
+Settings and buttons hide while you play. Record, tune the color, and see live stats. **DLSS** is a switch, on by default,
+and upscales the picture to your screen on NVIDIA RTX cards. Turn it off for the plain picture.
 
 ## Credits and license
 
