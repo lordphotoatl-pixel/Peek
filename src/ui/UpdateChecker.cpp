@@ -49,6 +49,8 @@ void UpdateChecker::setDownloadRoute(veyra::portable::DownloadRoute route) {
     portable_.setDownloadRoute(route);
 }
 void UpdateChecker::check(bool manual) {
+    // Peek is updated by the Shenaniganz launcher; Veyra's releases are a different app.
+    if (!manual) return;
     // A private player must not be replaced by an official update without GameSub.
     if (currentVersion_.endsWith(QLatin1String("-RadioSub")) || currentVersion_.contains(QLatin1String("-GameSub-"))) return;
     if (checking()) { manual_ = manual_ || manual; return; }

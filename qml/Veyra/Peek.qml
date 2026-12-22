@@ -12,7 +12,7 @@ import QtQuick.Layouts
 Window {
     id: root
     width: 1280; height: 720
-    minimumWidth: 640; minimumHeight: 520
+    minimumWidth: 640; minimumHeight: 560
     visible: true
     color: "black"
     title: "Peek"
@@ -28,6 +28,10 @@ Window {
     readonly property color ink: "#eef0f4"
     readonly property color darkInk: "#06130c"
     property bool floating: false
+    property int tab: 0
+    property bool stats: false
+    readonly property bool recording: veyra.recording
+    readonly property string recTime: clock((veyra.recordingState || {}).seconds || 0)
     property bool panelsOff: false
     property bool graceOver: false
     property bool nearLeft: false
@@ -67,7 +71,20 @@ Window {
         if (live) veyra.stopPlayback()
         if (veyra.startCaptureSession()) { graceOver = false; grace.restart() }
     }
-    function stop() { veyra.stopPlayback(); message = "Press Start to begin." }
+    function clock(t) { const n = Math.floor(t); return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0") }
+    function toggleRecord() {
+        if (recording) { veyra.stopRecording(); return }   // the engine reports where it was saved
+        if (!live) { note.show("Press Start first, then Record."); return }
+        if (veyra.startRecording()) note.show("Recording")
+    }
+    // Color costs nothing until it is used: at zero the engine drops the whole step.
+    function setColor(key, value) {
+        veyra.setColourParameter(key, value)
+        const used = veyra.colorExposure !== 0 || veyra.colorContrast !== 0 || veyra.colorSaturation !== 0
+        if (veyra.colorEnabled !== used) veyra.colorEnabled = used
+    }
+    function setLook(e, c, v) { setColor("exposure", e); setColor("contrast", c); setColor("saturation", v) }
+    function stop() { if (recording) veyra.stopRecording(); veyra.stopPlayback(); message = "Press Start to begin." }
     function restart() { if (live) start() }
     // Off means every effect is off, so the card's own picture reaches the screen.
     function plainPicture() {
@@ -87,7 +104,7 @@ Window {
     function toggleFloat() {
         if (screenSized) visibility = Window.Windowed
         floating = !floating
-        if (floating) { width = 640; height = 520 }
+        if (floating) { width = 640; height = 560 }
     }
     function hidePanels() { panelsOff = true; graceOver = true }
 
@@ -220,6 +237,30 @@ Window {
         }
         readonly property bool listOpen: list.visible
     }
+    component PeekSlider: Slider {
+        id: sl
+        Layout.fillWidth: true; implicitHeight: 16; focusPolicy: Qt.NoFocus
+        background: Rectangle { y: sl.height / 2 - 2; width: sl.width; height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.12) }
+        handle: Rectangle { x: sl.visualPosition * (sl.width - width); y: sl.height / 2 - 7; width: 14; height: 14; radius: 7; color: root.accent }
+    }
+    component ColorRow: ColumnLayout {
+        id: cr
+        property string name
+        property string key
+        property real amount: 0
+        property real range: 100
+        Layout.fillWidth: true; spacing: 3
+        RowLayout {
+            Label12 { text: cr.name }
+            Text { text: Math.round(cr.amount / cr.range * 100); color: "#8b8e98"; font.family: "Segoe UI"; font.pixelSize: 11 }
+        }
+        PeekSlider {
+            objectName: "peek-" + cr.key
+            from: -cr.range; to: cr.range; value: cr.amount
+            // Snaps to zero near the middle, so "off" is easy to find again.
+            onMoved: root.setColor(cr.key, Math.abs(value) < cr.range * 0.04 ? 0 : value)
+        }
+    }
     component Glass: Rectangle {
         property bool videoCover: true
         property real coverRadius: 16
@@ -238,10 +279,41 @@ Window {
         ColumnLayout {
             anchors.fill: parent; anchors.margins: 10; spacing: root.height < 700 ? 3 : 5
             Text { text: "Peek"; color: root.accent; font.family: "Segoe UI"; font.pixelSize: 28; font.weight: Font.Black }
-            Label12 {
-                color: root.accent
-                text: root.live ? Math.round(veyra.captureFps) + " fps" + (root.dlssOn ? "  ·  DLSS" : "") : "Not running"
+            RowLayout {
+                spacing: 6
+                Rectangle {
+                    width: 7; height: 7; radius: 4
+                    color: root.recording ? "#ff5265" : root.live ? root.accent : "#5a5d66"
+                }
+                Label12 {
+                    color: root.live ? root.accent : "#8b8e98"
+                    text: (root.recording ? "REC " + root.recTime + "  ·  " : "") + (root.live ? Math.round(veyra.captureFps) + " fps" + (root.dlssOn ? "  ·  DLSS" : "") : "Not running")
+                }
             }
+            Rectangle {
+                Layout.fillWidth: true; implicitHeight: 29; radius: 10; color: Qt.rgba(1, 1, 1, 0.05)
+                Row {
+                    anchors.fill: parent; anchors.margins: 2
+                    Repeater {
+                        model: ["Setup", "Extras"]
+                        Rectangle {
+                            required property int index
+                            required property string modelData
+                            objectName: "peek-tab" + index
+                            width: parent.width / 2; height: parent.height; radius: 8
+                            color: root.tab === index ? Qt.rgba(1, 1, 1, 0.12) : "transparent"
+                            Text {
+                                anchors.centerIn: parent; text: modelData; font.family: "Segoe UI"; font.pixelSize: 12; font.weight: Font.DemiBold
+                                color: root.tab === index ? root.ink : "#8b8e98"
+                            }
+                            TapHandler { onTapped: root.tab = index }
+                        }
+                    }
+                }
+            }
+            ColumnLayout {
+            visible: root.tab === 0
+            Layout.fillWidth: true; spacing: parent.spacing
             Label12 { text: "Video" }
             PeekSelect { id: cams; objectName: "peek-video"; options: veyra.captureDevices; current: veyra.captureDeviceId; onPicked: id => { veyra.captureDeviceId = id; root.restart() } }
             Label12 { text: "Resolution and FPS" }
@@ -261,16 +333,7 @@ Window {
                 current: String(veyra.aspectMode); onPicked: id => veyra.aspectMode = Number(id)
             }
             Label12 { text: "Volume" }
-            Slider {
-                id: vol
-                objectName: "peek-volume"
-                Layout.fillWidth: true; implicitHeight: 16; from: 0; to: 1; focusPolicy: Qt.NoFocus
-                value: Math.min(1, veyra.volume); onMoved: veyra.volume = value
-                background: Rectangle {
-                    y: vol.height / 2 - 2; width: vol.width; height: 4; radius: 2; color: Qt.rgba(1, 1, 1, 0.12)
-                }
-                handle: Rectangle { x: vol.visualPosition * (vol.width - width); y: vol.height / 2 - 7; width: 14; height: 14; radius: 7; color: root.accent }
-            }
+            PeekSlider { objectName: "peek-volume"; from: 0; to: 1; value: Math.min(1, veyra.volume); onMoved: veyra.volume = value }
             Label12 { text: "Screenshots save to" }
             Label12 { text: veyra.screenshotDirectory; color: "#8ecbff"; font.pixelSize: 11; elide: Text.ElideMiddle }
             RowLayout {
@@ -284,6 +347,31 @@ Window {
                 Layout.fillWidth: true; go: root.dlssOn
                 text: root.dlssOn ? "DLSS: On" : "DLSS: Off"
                 onClicked: root.toggleDlss()
+            }
+            }
+            ColumnLayout {
+                visible: root.tab === 1
+                Layout.fillWidth: true; spacing: parent.spacing + 1
+                Label12 { text: "Look" }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 5
+                    PeekButton { objectName: "peek-look-off"; Layout.fillWidth: true; leftPadding: 4; rightPadding: 4; text: "Original"; go: !veyra.colorEnabled; onClicked: root.setLook(0, 0, 0) }
+                    PeekButton { objectName: "peek-look-vivid"; Layout.fillWidth: true; leftPadding: 4; rightPadding: 4; text: "Vivid"; onClicked: root.setLook(0, 14, 24) }
+                    PeekButton { Layout.fillWidth: true; leftPadding: 4; rightPadding: 4; text: "Brighter"; onClicked: root.setLook(0.5, 0, 6) }
+                }
+                ColorRow { name: "Brightness"; key: "exposure"; range: 2; amount: veyra.colorExposure }
+                ColorRow { name: "Contrast"; key: "contrast"; amount: veyra.colorContrast }
+                ColorRow { name: "Color"; key: "saturation"; amount: veyra.colorSaturation }
+                Item { implicitHeight: 2 }
+                PeekButton { objectName: "peek-stats-button"; Layout.fillWidth: true; go: root.stats; text: root.stats ? "Live stats: On" : "Live stats: Off"; onClicked: root.stats = !root.stats }
+                Item { implicitHeight: 2 }
+                Label12 { text: "Recordings save to" }
+                Label12 { text: veyra.recordingDirectory; color: "#8ecbff"; font.pixelSize: 11; elide: Text.ElideMiddle }
+                RowLayout {
+                    Layout.fillWidth: true; spacing: 6
+                    PeekButton { Layout.fillWidth: true; text: "Change…"; onClicked: veyra.chooseRecordingDirectory() }
+                    PeekButton { Layout.fillWidth: true; text: "Open"; onClicked: veyra.openRecordingDirectory() }
+                }
             }
             Item { Layout.fillHeight: true }
             Label12 {
@@ -307,9 +395,43 @@ Window {
             PeekButton { objectName: "peek-stop"; text: "Stop"; onClicked: root.stop() }
             PeekButton { objectName: "peek-mute"; text: veyra.muted ? "Unmute" : "Mute"; onClicked: veyra.muted = !veyra.muted }
             PeekButton { text: "Screenshot"; onClicked: if (root.live) veyra.takeScreenshot() }
+            PeekButton {
+                id: rec
+                objectName: "peek-record"
+                text: root.recording ? "■ " + root.recTime : "Record"; onClicked: root.toggleRecord()
+                background: Rectangle {
+                    radius: 11; border.width: 1; border.color: Qt.rgba(1, 1, 1, 0.08)
+                    color: root.recording ? "#ff5265" : rec.hovered ? root.accent : Qt.rgba(1, 1, 1, 0.063)
+                }
+            }
             PeekButton { text: "Float"; onClicked: root.toggleFloat() }
             PeekButton { text: "Full screen"; onClicked: root.full() }
             PeekButton { objectName: "peek-hide"; text: "Hide"; onClicked: root.hidePanels() }
+        }
+    }
+
+    // Live stats, top right, so they stay clear of the panel. Never part of a recording.
+    Glass {
+        objectName: "peek-stats"
+        visible: root.stats && root.live
+        coverRadius: 12; radius: 12
+        width: statRow.implicitWidth + 28; height: 46
+        x: root.width - width - 12; y: 12
+        component Stat: Column {
+            property string name
+            property string value
+            Text { text: parent.value; color: root.accent; font.family: "Segoe UI"; font.pixelSize: 14; font.weight: Font.Bold }
+            Text { text: parent.name; color: "#8b8e98"; font.family: "Segoe UI"; font.pixelSize: 10 }
+        }
+        Row {
+            id: statRow
+            anchors.centerIn: parent; spacing: 18
+            Stat { name: "Card FPS"; value: Math.round(veyra.captureFps) }
+            Stat { name: "Screen FPS"; value: veyra.submitFpsKnown ? Math.round(veyra.submitFps) : "—" }
+            Stat { name: "Picture"; value: veyra.sourceWidth + "×" + veyra.sourceHeight }
+            Stat { visible: veyra.chainTotalMsKnown; name: "Effects"; value: veyra.chainTotalMs.toFixed(1) + " ms" }
+            Stat { visible: veyra.gpuUtilizationKnown; name: "GPU"; value: Math.round(veyra.gpuUtilization) + "%" }
+            Stat { name: "Dropped"; value: Math.round(veyra.captureDropped) }
         }
     }
 
@@ -318,13 +440,15 @@ Window {
         function show(t) { noteText.text = t; visible = true; noteOff.restart() }
         visible: false; coverRadius: 11; radius: 11
         width: Math.min(noteText.implicitWidth + 28, root.width - 40); height: noteText.height + 18
-        x: (root.width - width) / 2; y: 16
+        x: (root.width - width) / 2; y: root.stats && root.live ? 68 : 16
         Text { id: noteText; anchors.centerIn: parent; width: Math.min(implicitWidth, root.width - 68); wrapMode: Text.WordWrap; color: root.ink; font.family: "Segoe UI"; font.pixelSize: 13 }
         Timer { id: noteOff; interval: 3500; onTriggered: note.visible = false }
     }
 
     Shortcut { sequence: "F"; onActivated: root.full() }
     Shortcut { sequence: "H"; onActivated: root.hidePanels() }
+    Shortcut { sequence: "R"; onActivated: root.toggleRecord() }
+    Shortcut { sequence: "S"; onActivated: root.stats = !root.stats }
     Shortcut { sequence: "M"; onActivated: veyra.muted = !veyra.muted }
     Shortcut { sequence: "Esc"; onActivated: if (root.screenSized) root.visibility = Window.Windowed }
 }
