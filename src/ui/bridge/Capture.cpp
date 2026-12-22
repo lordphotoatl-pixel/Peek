@@ -19,7 +19,7 @@ namespace veyra::ui {
 // Menu action only. The matched endpoint is stored using the normal capture settings.
 constexpr int kMatchElgatoAudio = std::numeric_limits<int>::min();
 static QString captureProbeExe() {
-    return QCoreApplication::applicationFilePath()   // renamed to Peek.exe when packaged;
+    return QCoreApplication::applicationFilePath();   // renamed to Peek.exe when packaged
 }
 namespace {
 struct SurroundProbeKey {
