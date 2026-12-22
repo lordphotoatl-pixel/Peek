@@ -17,7 +17,7 @@ namespace veyra::ui {
 class LocalIpcServer : public QObject {
     Q_OBJECT
 public:
-    static constexpr const char* kDefaultPipeName = "veyra-qml-ipc";
+    static constexpr const char* kDefaultPipeName = "shenaniganz-peek-ipc";
 
     using CommandHandler = std::function<QJsonObject(const QJsonObject& request)>;
 

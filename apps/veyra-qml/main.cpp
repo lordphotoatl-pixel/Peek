@@ -1284,7 +1284,7 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     veyra::log::info("qml-window", std::format("probe mode={}", videoProbeName()));
     engine.rootContext()->setContextProperty(QStringLiteral("vyTest"), testOptions);
     logStartupStage(startupOrigin, "qml-load-start");
-    engine.loadFromModule("Veyra", "Main");
+    engine.loadFromModule("Veyra", "Peek");   // Peek fork: its own screen on the Veyra engine
 
     if (engine.rootObjects().isEmpty()) {
         veyra::log::error("qml", "no root object: the QML module failed to load");

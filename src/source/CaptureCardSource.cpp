@@ -145,7 +145,7 @@ DWORD otherVeyraPid() {
         // Skip our own worker subprocesses. Existence of another process only
         // makes contention possible. The device reservation verifies ownership.
         if (entry.th32ProcessID != self && entry.th32ParentProcessID != self
-            && _wcsicmp(entry.szExeFile, L"veyra_qml_ui.exe") == 0) {
+            && _wcsicmp(entry.szExeFile, L"Peek.exe") == 0) {
             pid = entry.th32ProcessID;
             break;
         }

@@ -1,28 +1,13 @@
-name: Windows build (reproducible)
+name: Build Peek (Windows)
 
-# Builds veyra_qml_ui.exe and the virtual camera on a clean GitHub-hosted
-# runner. Every dependency is fetched from its upstream source at a pinned
-# commit (see scripts/ci/fetch-sdks.ps1); FFmpeg 9.0.2 is built from source by
-# vcpkg at this repository's builtin-baseline with scripts/ffmpeg/*.patch.
-# Outputs: a portable zip without proprietary runtime DLLs, SHA256SUMS and,
-# outside pull requests, a signed build-provenance attestation so users can
-# check that a download came from this workflow:
-#   gh attestation verify <zip> -R Likely7/Veyra-NRVideo
+# Based on the Veyra project's reproducible Windows build. Adds NVIDIA's own DLSS
+# upscaling library from github.com/NVIDIA/DLSS at the same pinned commit as the SDK.
 
 on:
   workflow_dispatch:
   push:
-    # Branch pushes run only when the CI files change; version tags always run
-    # (GitHub does not apply path filters to tag pushes).
-    branches: ['**']
-    tags: ['v*']
-    paths:
-      - '.github/workflows/windows-build.yml'
-      - 'scripts/ci/**'
-  pull_request:
-    paths:
-      - '.github/workflows/windows-build.yml'
-      - 'scripts/ci/**'
+    branches: [ main, peek ]
+    paths-ignore: [ '**.md', 'docs/**' ]
 
 permissions:
   contents: read
@@ -163,8 +148,8 @@ jobs:
 
       - name: Stage portable package
         run: |
-          $name = "Veyra-$($env:GITHUB_SHA.Substring(0, 10))-win64-ci-no-gpu-runtimes"
-          $stage = "C:\out\$name"
+          $name = "Peek-Windows"
+          $stage = "C:\out\Peek"   # the launcher expects Peek\Peek.exe inside the zip
           New-Item -ItemType Directory -Force $stage, "$stage\qml", "$stage\licenses" | Out-Null
           Copy-Item C:\b\veyra_qml_ui.exe $stage
           Copy-Item C:\b\qml\Veyra "$stage\qml\Veyra" -Recurse
@@ -207,9 +192,9 @@ jobs:
           Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC143.CRT\*.dll" $stage
           foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README_EN.md') { Copy-Item $f $stage }
           @'
-          Veyra Windows CI build for development testing.
-          The official release packages are on the project's GitHub Releases page.
-          DLSS, XeSS and other proprietary GPU runtimes, RIFE models, and optional audio packages are absent.
+          Peek for Windows by Shenaniganz, built on the Veyra engine (GPL-3.0).
+          Source: https://github.com/${{ github.repository }}
+          Includes NVIDIA's DLSS upscaling library. No other GPU runtimes are included.
           '@ | Set-Content -Encoding utf8 "$stage\CI-BUILD.txt"
           Copy-Item licenses\* "$stage\licenses" -Recurse
           Copy-Item C:\v\installed\x64-windows\share\ffmpeg\copyright "$stage\licenses\FFMPEG-COPYRIGHT.txt"
@@ -223,11 +208,19 @@ jobs:
             sdks = (Get-Content C:\sdk-manifest.json -Raw | ConvertFrom-Json)
             notIncluded = 'Proprietary GPU runtimes (runtime/, runtime_local/), BGM, VB-CABLE package'
           } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$stage\BUILD-INFO.json"
+          # Renamed last: windeployqt above and the build use the original name.
+          Rename-Item "$stage\veyra_qml_ui.exe" 'Peek.exe'
+          New-Item -ItemType Directory -Force "$stage\runtime\experimental" | Out-Null
+          $dlss = 'C:\sdk-src\DLSS'
+          $dll = Join-Path $dlss 'lib\Windows_x86_64\rel\nvngx_dlss.dll'
+          if ((Get-AuthenticodeSignature $dll).Status -ne 'Valid') { throw 'nvngx_dlss.dll is not validly signed' }
+          Copy-Item $dll "$stage\runtime\experimental"
+          Copy-Item (Join-Path $dlss 'LICENSE.txt') "$stage\licenses\NVIDIA-DLSS-LICENSE.txt"
           Compress-Archive -Path $stage -DestinationPath "C:\out\$name.zip"
           Get-ChildItem C:\out\*.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(), $_.Name } |
             Set-Content -Encoding utf8 C:\out\SHA256SUMS.txt
           Write-Host '--- SHA256SUMS.txt'; Get-Content C:\out\SHA256SUMS.txt | Write-Host
-          Write-Host "veyra_qml_ui.exe  $((Get-FileHash "$stage\veyra_qml_ui.exe").Hash.ToLowerInvariant())"
+          Write-Host "Peek.exe  $((Get-FileHash "$stage\Peek.exe").Hash.ToLowerInvariant())"
           "STAGE=$stage" >> $env:GITHUB_ENV
 
       - name: Microsoft Defender scan
@@ -240,7 +233,7 @@ jobs:
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: veyra-windows-ci-no-gpu-runtimes
+          name: Peek-Windows
           path: |
             C:\out\*.zip
             C:\out\SHA256SUMS.txt
@@ -251,4 +244,4 @@ jobs:
         with:
           subject-path: |
             C:\out\*.zip
-            ${{ env.STAGE }}\veyra_qml_ui.exe
+            ${{ env.STAGE }}\Peek.exe

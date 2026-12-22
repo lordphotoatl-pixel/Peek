@@ -1,4 +1,5 @@
 module Veyra
+Peek 1.0 Peek.qml
 FullscreenBackground 1.0 FullscreenBackground.qml
 PortraitBackgroundSettings 1.0 PortraitBackgroundSettings.qml
 CaptureLegacyPicker 1.0 CaptureLegacyPicker.qml

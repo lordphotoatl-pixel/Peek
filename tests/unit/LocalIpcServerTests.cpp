@@ -25,7 +25,7 @@ int main(int argc, char** argv) {
 
     // 1. resolvePipeName precedence: CLI > VEYRA_IPC_NAME > default
     qunsetenv("VEYRA_IPC_NAME");
-    check(veyra::ui::LocalIpcServer::resolvePipeName() == QLatin1String("veyra-qml-ipc"), "default pipe name");
+    check(veyra::ui::LocalIpcServer::resolvePipeName() == QLatin1String("shenaniganz-peek-ipc"), "default pipe name");
     qputenv("VEYRA_IPC_NAME", "env-pipe");
     check(veyra::ui::LocalIpcServer::resolvePipeName() == QLatin1String("env-pipe"), "env pipe name");
     check(veyra::ui::LocalIpcServer::resolvePipeName(QStringLiteral("cli-pipe")) == QLatin1String("cli-pipe"),
