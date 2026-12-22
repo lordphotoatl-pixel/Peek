@@ -989,8 +989,8 @@ static int runApplication(int argc, char** argv, QString& restartProgram, QStrin
     };
     static NoKeyMenuFilter noKeyMenu;
     app.installNativeEventFilter(&noKeyMenu);
-    app.setApplicationName(QStringLiteral("Veyra"));
-    app.setOrganizationName(QStringLiteral("Veyra"));
+    app.setApplicationName(QStringLiteral("Peek"));
+    app.setOrganizationName(QStringLiteral("Shenaniganz"));
     veyra::log::info("app", "Veyra QML session started");
     logStartupStage(startupOrigin, "qapplication-ready");
 

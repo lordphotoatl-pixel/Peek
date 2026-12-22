@@ -190,7 +190,7 @@ jobs:
             }
           }
           Copy-Item "$env:VCToolsRedistDir\x64\Microsoft.VC143.CRT\*.dll" $stage
-          foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README_EN.md') { Copy-Item $f $stage }
+          foreach ($f in 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'NOTICE.md', 'README.md') { Copy-Item $f $stage }
           @'
           Peek for Windows by Shenaniganz, built on the Veyra engine (GPL-3.0).
           Source: https://github.com/${{ github.repository }}
@@ -245,3 +245,29 @@ jobs:
           subject-path: |
             C:\out\*.zip
             ${{ env.STAGE }}\Peek.exe
+
+      # After the upload, so a failed launch still leaves the build to look at.
+      - name: Launch test
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $app = Start-Process "$env:STAGE\Peek.exe" -ArgumentList '--data-dir', 'C:\peek-test', '--exit-after', '20000' -PassThru
+          $null = $app.Handle   # keeps ExitCode readable
+          Start-Sleep 12
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen(0, 0, 0, 0, $bmp.Size)
+          New-Item -ItemType Directory -Force C:\launch | Out-Null
+          $bmp.Save('C:\launch\peek.png')
+          $running = !$app.HasExited
+          if (!$app.WaitForExit(40000)) { $app.Kill(); throw 'Peek did not close by itself' }
+          Get-ChildItem "$env:STAGE", 'C:\peek-test' -Recurse -Include *.log -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item $_.FullName C:\launch; Get-Content $_.FullName -Tail 60 }
+          Write-Host "running at 12s: $running, exit code: $($app.ExitCode)"
+          if (!$running -or $app.ExitCode -ne 0) { throw 'Peek did not stay open' }
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: launch-test
+          path: C:\launch
+          if-no-files-found: ignore
