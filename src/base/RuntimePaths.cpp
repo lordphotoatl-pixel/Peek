@@ -18,6 +18,18 @@ const std::filesystem::path& managedRoot()
     static const auto root = portable::rootFromVersionDirectory(executableDirectory());
     return root;
 }
+// Peek: the Shenaniganz launcher replaces the whole app folder on update, so settings
+// and logs live outside it. Empty when Windows gives no local app data folder.
+const std::filesystem::path& peekData()
+{
+    static const auto path = [] {
+        wchar_t base[32768]{};
+        const DWORD length = GetEnvironmentVariableW(L"LOCALAPPDATA", base, static_cast<DWORD>(std::size(base)));
+        if (length == 0 || length >= std::size(base)) return std::filesystem::path{};
+        return std::filesystem::path(base) / L"ShenaniganzData" / L"Peek";
+    }();
+    return path;
+}
 }
 
 std::filesystem::path applicationRoot()
@@ -46,10 +58,12 @@ std::filesystem::path localRuntimeDirectory() {
 }
 std::filesystem::path localDataDirectory() { return applicationRoot() / "runtime_local"; }
 std::filesystem::path userDataDirectory() {
+    if (!peekData().empty()) return peekData();
     const auto& root = managedRoot();
     return root.empty() ? localDataDirectory() : root / "runtime_local";
 }
 std::filesystem::path logsDirectory() {
+    if (!peekData().empty()) return peekData() / "logs";
     const auto& root = managedRoot();
     return (root.empty() ? applicationRoot() : root) / "logs";
 }
