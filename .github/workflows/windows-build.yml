@@ -208,6 +208,26 @@ jobs:
             sdks = (Get-Content C:\sdk-manifest.json -Raw | ConvertFrom-Json)
             notIncluded = 'Proprietary GPU runtimes (runtime/, runtime_local/), BGM, VB-CABLE package'
           } | ConvertTo-Json -Depth 6 | Set-Content -Encoding utf8 "$stage\BUILD-INFO.json"
+          # OpenSSL comes from the runner, not vcpkg, so ship the same copy the build linked with.
+          $ssl = (Select-String -Path C:\b\CMakeCache.txt -Pattern '^OPENSSL_INCLUDE_DIR:PATH=(.+)$').Matches[0].Groups[1].Value
+          $ssl = Split-Path ($ssl -replace '/', '\')
+          Copy-Item "$ssl\bin\libcrypto-3-x64.dll" $stage
+          $sslLicense = Get-ChildItem $ssl -File -Filter 'license*' | Select-Object -First 1
+          if (!$sslLicense) { throw "no OpenSSL license in $ssl" }
+          Copy-Item $sslLicense.FullName "$stage\licenses\OPENSSL-LICENSE.txt"
+          # The runner has far more installed than people's PCs: every file a program needs must
+          # be in the package or be Microsoft's own part of Windows.
+          $missing = foreach ($bin in Get-ChildItem $stage -Recurse -Include *.exe, *.dll) {
+            foreach ($line in (dumpbin /nologo /dependents $bin.FullName)) {
+              if ($line -notmatch '^\s{4}(\S+\.dll)\s*$') { continue }
+              $dep = $Matches[1]
+              if ($dep -like 'api-ms-*' -or (Test-Path "$stage\$dep") -or (Test-Path (Join-Path $bin.DirectoryName $dep))) { continue }
+              $sys = "$env:SystemRoot\System32\$dep"
+              if ((Test-Path $sys) -and (Get-Item $sys).VersionInfo.CompanyName -eq 'Microsoft Corporation') { continue }
+              "$($bin.Name) needs $dep"
+            }
+          }
+          if ($missing) { throw "Missing from the package: $($missing -join '; ')" }
           # Renamed last: windeployqt above and the build use the original name.
           Rename-Item "$stage\veyra_qml_ui.exe" 'Peek.exe'
           New-Item -ItemType Directory -Force "$stage\runtime\experimental" | Out-Null
@@ -215,6 +235,9 @@ jobs:
           $dll = Join-Path $dlss 'lib\Windows_x86_64\rel\nvngx_dlss.dll'
           if ((Get-AuthenticodeSignature $dll).Status -ne 'Valid') { throw 'nvngx_dlss.dll is not validly signed' }
           Copy-Item $dll "$stage\runtime\experimental"
+          # Peek's own id for NVIDIA's library. DLSS will not start without this file.
+          New-Item -ItemType Directory -Force "$stage\runtime\config" | Out-Null
+          '{ "ngxProjectId": "6fca106a-d9ea-562e-8cd1-60203bf061c7", "engineType": "custom", "engineVersion": "Peek-1.0" }' | Set-Content -Encoding ascii "$stage\runtime\config\ngx-local.json"
           Copy-Item (Join-Path $dlss 'LICENSE.txt') "$stage\licenses\NVIDIA-DLSS-LICENSE.txt"
           Compress-Archive -Path $stage -DestinationPath "C:\out\$name.zip"
           Get-ChildItem C:\out\*.zip | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_.FullName).Hash.ToLowerInvariant(), $_.Name } |

@@ -1678,7 +1678,7 @@ bool LiveRecorder::start(const RecordingSettings& settings,std::wstring& error){
     s.timeline={};
     s.settings=settings;s.armed=true;s.failed=false;s.error.clear();s.note.clear();s.encoder.clear();
     s.framesBase=s.droppedBase=0;s.files=0;s.firstFrameUs=0;s.nextDueUs=0;s.lastSeconds=0;s.audioTrack=false;
-    s.baseName=L"Veyra-"+fileStamp();s.nextNumber=1;++s.started;
+    s.baseName=L"Peek-"+fileStamp();s.nextNumber=1;++s.started;
     veyra::log::info("live-recorder",std::format("armed directory={} bitrateMbps={} hevc={} fpsLimit={} audio={} microphone={}",
         utf8(settings.directory),settings.bitrateMbps,settings.hevc,settings.fpsLimit,settings.audio,
         settings.microphone?(settings.microphoneTrack?"track":"mixed"):"off"));

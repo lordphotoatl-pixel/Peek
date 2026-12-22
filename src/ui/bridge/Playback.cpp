@@ -762,7 +762,7 @@ bool QmlPlayerBridge::takeScreenshot() {
     if (screenshotBusy()) { emit notice(tr("请等待当前图片导出完成"), true); return false; }
     const QString folder = screenshotDirectory();
     if (!QDir().mkpath(folder)) { emit notice(tr("截图目录不可用：%1").arg(folder), true); return false; }
-    const QString name = QStringLiteral("veyra-%1.png")
+    const QString name = QStringLiteral("Peek-%1.png")
                              .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd-HHmmss-zzz")));
     const QString path = QDir(folder).filePath(name);
     uint64_t revision=0;

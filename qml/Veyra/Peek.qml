@@ -55,15 +55,29 @@ Window {
             veyra.captureDeviceId = (hit || real[0] || veyra.captureDevices[0]).id
             return
         }
-        if (veyra.captureQueryBusy || veyra.captureResolutionId) return
-        let best = null, bestArea = 0
-        for (const o of veyra.captureResolutionOptions) {
-            const m = /^(\d+)x(\d+)$/.exec(String(o.id))
-            if (!m || Number(m[2]) > 1080) continue
-            const area = Number(m[1]) * Number(m[2])
-            if (area > bestArea) { bestArea = area; best = o.id }
+        if (veyra.captureQueryBusy) return
+        if (!veyra.captureResolutionId) {
+            let best = null, bestArea = 0
+            for (const o of veyra.captureResolutionOptions) {
+                const m = /^(\d+)x(\d+)$/.exec(String(o.id))
+                if (!m || Number(m[2]) > 1080) continue
+                const area = Number(m[1]) * Number(m[2])
+                if (area > bestArea) { bestArea = area; best = o.id }
+            }
+            if (!best) return
+            veyra.captureResolutionId = best
+            const rate = veyra.captureFrameRateOptions.find(o => parseFloat(o.label) > 0)   // fastest first
+            if (rate) veyra.captureFrameRateId = rate.id
         }
-        if (best) veyra.captureResolutionId = best
+        // The engine will not start without a pixel format, and forgets it on every size or
+        // rate change. Raw ones first: nothing to decode, so the least delay.
+        if (veyra.capturePixelId) return
+        const rank = o => {
+            const k = ["nv12", "yuy2", "uyvy", "yv12", "i420", "rgb", "mjp"].findIndex(w => String(o.label).toLowerCase().includes(w))
+            return k < 0 ? 9 : k
+        }
+        const open = veyra.capturePixelOptions.filter(o => !o.disabled)
+        if (open.length) veyra.capturePixelId = open.reduce((a, b) => rank(b) < rank(a) ? b : a).id
     }
     function start() {
         panelsOff = false; message = ""
@@ -94,9 +108,12 @@ Window {
         if (veyra.fgEnabled) veyra.fgEnabled = false
     }
     Settings { id: saved; category: "Peek"; property bool dlss: true }
-    // On by default on RTX cards, and it remembers the last choice.
+    // On by default on RTX cards, and it remembers the last choice. One try only: when DLSS
+    // cannot run, the engine switches it back off, and asking again would never end.
+    property bool dlssTried: false
     function applyDlss() {
-        if (!saved.dlss || dlssInfo.available !== true) return
+        if (dlssTried || !saved.dlss || dlssInfo.available !== true) return
+        dlssTried = true
         veyra.videoSrQuality = 0            // 0 = DLSS
         veyra.srTargetFollowDisplay = true  // upscale to the screen Peek is on
         veyra.srEnabled = true
@@ -104,7 +121,7 @@ Window {
     function toggleDlss() {
         if (dlssOn) { saved.dlss = false; plainPicture(); note.show("DLSS off"); return }
         if (dlssInfo.available !== true) { note.show("DLSS needs an NVIDIA RTX card and its DLSS file."); return }
-        saved.dlss = true
+        saved.dlss = true; dlssTried = false
         applyDlss()
         note.show(veyra.srEnabled ? "DLSS on" : "DLSS could not start")
     }
@@ -126,6 +143,7 @@ Window {
         target: veyra
         function onCaptureChanged() { root.pickDefaults() }
         function onEffectCapabilitiesChanged() { if (!root.dlssOn) root.applyDlss() }   // the card is read a moment after start
+        function onWarningNotice(text) { note.show(text) }
         function onNotice(text, isError) { if (isError && !root.live) root.message = text; else note.show(text) }
     }
 
@@ -154,9 +172,13 @@ Window {
                     readonly property real a: Math.atan2(pointer.py - (eyes.y + 68), pointer.px - (eyes.x + x + 58))
                     x: index * 140; anchors.verticalCenter: parent.verticalCenter
                     width: 116; height: 136 * eyes.squash
-                    Rectangle {   // a circle stretched into an oval
-                        anchors.centerIn: parent; width: 116; height: 116; radius: 58; color: "white"; antialiasing: true
-                        transform: Scale { origin.x: 58; origin.y: 58; yScale: 136 / 116 * eyes.squash }
+                    Canvas {   // drawn, because a stretched Rectangle has rough edges in the software renderer
+                        anchors.fill: parent
+                        onHeightChanged: requestPaint()
+                        onPaint: {
+                            const c = getContext("2d")
+                            c.reset(); c.fillStyle = "white"; c.beginPath(); c.ellipse(0, 0, width, height); c.fill()
+                        }
                     }
                     Rectangle {
                         width: 60; height: 60 * eyes.squash; radius: 30; color: root.accent
