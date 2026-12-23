@@ -107,7 +107,7 @@ Window {
         if (veyra.nrEnabled) veyra.nrEnabled = false
         if (veyra.fgEnabled) veyra.fgEnabled = false
     }
-    Settings { id: saved; category: "Peek"; property bool dlss: true }
+    Settings { id: saved; category: "Peek"; property bool dlss: true; property bool boost: false }
     // On by default on RTX cards, and it remembers the last choice. One try only: when DLSS
     // cannot run, the engine switches it back off, and asking again would never end.
     property bool dlssTried: false
@@ -119,11 +119,33 @@ Window {
         veyra.srEnabled = true
     }
     function toggleDlss() {
-        if (dlssOn) { saved.dlss = false; plainPicture(); note.show("DLSS off"); return }
+        if (dlssOn) { saved.dlss = false; veyra.srEnabled = false; note.show("DLSS off"); return }
         if (dlssInfo.available !== true) { note.show("DLSS needs an NVIDIA RTX card and its DLSS file."); return }
         saved.dlss = true; dlssTried = false
         applyDlss()
         note.show(veyra.srEnabled ? "DLSS on" : "DLSS could not start")
+    }
+    // DLSS Frame Generation: one made-up frame between every two real ones. Off by default,
+    // because a frame has to wait for the next one, which adds a little delay.
+    readonly property var boostInfo: (veyra.effectCapabilities || {}).dlss || ({ available: false })
+    readonly property bool boostOn: veyra.fgEnabled
+    readonly property string boostName: {
+        const o = veyra.captureFrameRateOptions.find(x => x.id === veyra.captureFrameRateId)
+        return 2 * Math.round(o && parseFloat(o.label) || 60) + " FPS"
+    }
+    property bool boostTried: false
+    function applyBoost() {
+        if (boostTried || !saved.boost || boostInfo.available !== true) return
+        boostTried = true
+        veyra.fgBackendName = "dlss"
+        veyra.fgMultiplier = 2
+    }
+    function toggleBoost() {
+        if (boostOn) { saved.boost = false; veyra.fgEnabled = false; note.show("Boost off"); return }
+        if (boostInfo.available !== true) { note.show("Boost needs an NVIDIA RTX 40 or 50 card."); return }
+        saved.boost = true; boostTried = false
+        applyBoost()
+        note.show(veyra.fgEnabled ? "Boost on: " + boostName : "Boost could not start")
     }
     function full() { visibility = screenSized ? Window.Windowed : Window.FullScreen }
     function toggleFloat() {
@@ -135,14 +157,14 @@ Window {
 
     onVisibilityChanged: () => veyra.setPresentationFullscreen(root.visibility === Window.FullScreen)
     Component.onCompleted: {
-        plainPicture(); applyDlss()
+        plainPicture(); applyDlss(); applyBoost()
         veyra.refreshCaptureDevices(); veyra.refreshAudioDevices()
     }
     Timer { id: grace; interval: 2500; onTriggered: root.graceOver = true }
     Connections {
         target: veyra
         function onCaptureChanged() { root.pickDefaults() }
-        function onEffectCapabilitiesChanged() { if (!root.dlssOn) root.applyDlss() }   // the card is read a moment after start
+        function onEffectCapabilitiesChanged() { if (!root.dlssOn) root.applyDlss(); if (!root.boostOn) root.applyBoost() }   // the card is read a moment after start
         function onWarningNotice(text) { note.show(text) }
         function onNotice(text, isError) { if (isError && !root.live) root.message = text; else note.show(text) }
     }
@@ -318,7 +340,7 @@ Window {
                 }
                 Label12 {
                     color: root.live ? root.accent : "#8b8e98"
-                    text: (root.recording ? "REC " + root.recTime + "  ·  " : "") + (root.live ? Math.round(veyra.captureFps) + " fps" + (root.dlssOn ? "  ·  DLSS" : "") : "Not running")
+                    text: (root.recording ? "REC " + root.recTime + "  ·  " : "") + (root.live ? Math.round(veyra.captureFps) + (root.boostOn && veyra.submitFpsKnown ? " → " + Math.round(veyra.submitFps) : "") + " fps" + (root.dlssOn ? "  ·  DLSS" : "") : "Not running")
                 }
             }
             Rectangle {
@@ -372,12 +394,21 @@ Window {
                 PeekButton { Layout.fillWidth: true; text: "Change…"; onClicked: veyra.chooseScreenshotDirectory() }
                 PeekButton { Layout.fillWidth: true; text: "Open"; onClicked: veyra.openScreenshotDirectory() }
             }
-            PeekButton {
-                objectName: "peek-dlss"
+            RowLayout {
                 visible: root.height >= 600
-                Layout.fillWidth: true; go: root.dlssOn
-                text: root.dlssOn ? "DLSS: On" : "DLSS: Off"
-                onClicked: root.toggleDlss()
+                Layout.fillWidth: true; spacing: 6; uniformCellSizes: true
+                PeekButton {
+                    objectName: "peek-dlss"
+                    Layout.fillWidth: true; leftPadding: 4; rightPadding: 4; go: root.dlssOn
+                    text: root.dlssOn ? "DLSS: On" : "DLSS: Off"
+                    onClicked: root.toggleDlss()
+                }
+                PeekButton {
+                    objectName: "peek-boost"
+                    Layout.fillWidth: true; leftPadding: 4; rightPadding: 4; go: root.boostOn
+                    text: root.boostName + (root.boostOn ? ": On" : ": Off")
+                    onClicked: root.toggleBoost()
+                }
             }
             }
             ColumnLayout {

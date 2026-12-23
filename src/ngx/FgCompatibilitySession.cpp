@@ -105,8 +105,10 @@ FgCompatibilitySession::~FgCompatibilitySession(){
 }
 bool FgCompatibilitySession::processHealthy(){return !poisoned.load()&&!compat::memoryProtectionUncertain.load();}
 bool FgCompatibilitySession::requested(uint32_t vendor,uint32_t device) {
-    return (!env(L"VEYRA_DISABLE_AMPERE_MFG_UNLOCK")&&(AmpereMfgUnlock::adapterIsAmpere(vendor,device)||env(L"VEYRA_TEST_FORCE_AMPERE_UNLOCK")))||
-        (!env(L"VEYRA_DISABLE_ADA_MFG_UNLOCK")&&(AdaMfgUnlock::adapterIsAda(vendor,device)||env(L"VEYRA_TEST_FORCE_ADA_UNLOCK")));
+    // Peek runs NVIDIA's library as NVIDIA ships it: 2x on RTX 40 and 50 needs no unlock, so the
+    // in-memory patches for higher multipliers and older cards are never applied.
+    (void)vendor;(void)device;
+    return false;
 }
 bool FgCompatibilitySession::open(ID3D12Device* device,uint32_t vendor,uint32_t deviceId,const std::wstring& directory) {
     auto& s=*impl_;

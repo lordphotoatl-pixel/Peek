@@ -3,6 +3,8 @@
 A capture card viewer by [Shenaniganz](https://shenaiganz.com). Plug in, press Start, play.
 Settings and buttons hide while you play. Record, tune the color, and see live stats. **DLSS** is a switch, on by default,
 and upscales the picture to your screen on NVIDIA RTX cards. Turn it off for the plain picture.
+The **120 FPS** switch doubles the frame rate with DLSS Frame Generation on RTX 40 and 50 cards. It adds about one
+frame of delay, so it is off by default.
 
 ## Credits and license
 

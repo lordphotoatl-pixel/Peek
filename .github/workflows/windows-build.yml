@@ -194,7 +194,7 @@ jobs:
           @'
           Peek for Windows by Shenaniganz, built on the Veyra engine (GPL-3.0).
           Source: https://github.com/${{ github.repository }}
-          Includes NVIDIA's DLSS upscaling library. No other GPU runtimes are included.
+          Includes NVIDIA's DLSS upscaling and frame generation libraries, unmodified. No other GPU runtimes are included.
           '@ | Set-Content -Encoding utf8 "$stage\CI-BUILD.txt"
           Copy-Item licenses\* "$stage\licenses" -Recurse
           Copy-Item C:\v\installed\x64-windows\share\ffmpeg\copyright "$stage\licenses\FFMPEG-COPYRIGHT.txt"
@@ -232,9 +232,16 @@ jobs:
           Rename-Item "$stage\veyra_qml_ui.exe" 'Peek.exe'
           New-Item -ItemType Directory -Force "$stage\runtime\experimental" | Out-Null
           $dlss = 'C:\sdk-src\DLSS'
-          $dll = Join-Path $dlss 'lib\Windows_x86_64\rel\nvngx_dlss.dll'
-          if ((Get-AuthenticodeSignature $dll).Status -ne 'Valid') { throw 'nvngx_dlss.dll is not validly signed' }
-          Copy-Item $dll "$stage\runtime\experimental"
+          foreach ($file in 'nvngx_dlss.dll', 'nvngx_dlssg.dll') {   # upscaling, frame generation
+            $dll = Join-Path $dlss "lib\Windows_x86_64\rel\$file"
+            if (!(Test-Path $dll)) {   # the SDK checkout may leave this one out
+              Invoke-WebRequest "https://raw.githubusercontent.com/NVIDIA/DLSS/9981c6350dc58c0ce21f024fd65e31e851c31689/lib/Windows_x86_64/rel/$file" -OutFile "C:\out\$file"
+              $dll = "C:\out\$file"
+            }
+            $sig = Get-AuthenticodeSignature $dll
+            if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notlike 'CN=NVIDIA Corporation*') { throw "$file is not signed by NVIDIA" }
+            Copy-Item $dll "$stage\runtime\experimental"
+          }
           # Peek's own id for NVIDIA's library. DLSS will not start without this file.
           New-Item -ItemType Directory -Force "$stage\runtime\config" | Out-Null
           '{ "ngxProjectId": "6fca106a-d9ea-562e-8cd1-60203bf061c7", "engineType": "custom", "engineVersion": "Peek-1.0" }' | Set-Content -Encoding ascii "$stage\runtime\config\ngx-local.json"
