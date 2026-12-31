@@ -14,6 +14,7 @@ Window {
     id: root
     width: 1280; height: 720
     minimumWidth: 640; minimumHeight: 560
+    Binding on x { when: root.helper; value: -30000 }   // a helper never shows, not even for a moment
     visible: true
     color: "black"
     title: helper ? "Peek for Hooligan|" + helperState : "Peek"
@@ -179,7 +180,6 @@ Window {
 
     onVisibilityChanged: () => veyra.setPresentationFullscreen(root.visibility === Window.FullScreen)
     Component.onCompleted: {
-        if (helper) { x = -30000; y = 0; width = 1280; height = 720 }
         plainPicture(); applyDlss(); applyBoost()
         veyra.refreshCaptureDevices(); veyra.refreshAudioDevices()
     }
