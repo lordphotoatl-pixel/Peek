@@ -16,8 +16,28 @@ Window {
     minimumWidth: 640; minimumHeight: 560
     visible: true
     color: "black"
-    title: "Peek"
-    flags: Qt.Window | (floating ? Qt.WindowStaysOnTopHint : 0)
+    title: helper ? "Peek for Hooligan|" + helperState : "Peek"
+    flags: helper ? Qt.Tool | Qt.FramelessWindowHint | Qt.WindowDoesNotAcceptFocus
+                  : Qt.Window | (floating ? Qt.WindowStaysOnTopHint : 0)
+
+    // Hooligan, the live stream program, starts Peek like this to get DLSS and 120 FPS on its
+    // card: Peek.exe --for-hooligan --card=NAME --dlss=1 --boost=1. Peek then stays out of sight
+    // and silent, and hands the finished picture over through the virtual camera's shared memory.
+    // Hooligan reads the window title to know how it is going, and closes the window to stop it.
+    readonly property var words: Qt.application.arguments
+    readonly property bool helper: words.indexOf("--for-hooligan") >= 0
+    function word(name) {
+        for (const a of words) if (String(a).startsWith("--" + name + "=")) return String(a).slice(name.length + 3)
+        return ""
+    }
+    readonly property bool wantDlss: helper ? word("dlss") === "1" : saved.dlss
+    readonly property bool wantBoost: helper ? word("boost") === "1" : saved.boost
+    readonly property string helperState: [
+        live ? "live" : veyra.openingSource ? "opening" : "waiting",
+        "dlss=" + (dlssOn ? "on" : dlssInfo.available === true ? "off" : "no"),
+        "boost=" + (boostOn ? "on" : boostInfo.available === true ? "off" : "no"),
+        "in=" + Math.round(veyra.captureFps), "out=" + (veyra.submitFpsKnown ? Math.round(veyra.submitFps) : 0),
+        "camera=" + (veyra.virtualCameraEnabled ? "on" : "off"), message].join("|")
 
     // Read by main.cpp.
     readonly property real filmAspect: 0
@@ -50,8 +70,10 @@ Window {
     function pickDefaults() {
         if (!veyra.captureDeviceId && veyra.captureDevices.length) {
             const real = veyra.captureDevices.filter(d => !d.virtual)
-            const words = ["capture", "hdmi", "usb video", "cam link", "elgato", "avermedia", "acer"]
-            const hit = real.find(d => words.some(w => d.label.toLowerCase().includes(w)))
+            const names = ["capture", "hdmi", "usb video", "cam link", "elgato", "avermedia", "acer"]
+            const named = helper ? real.find(d => d.label.includes(word("card"))) : null
+            if (helper && !named) return
+            const hit = named || real.find(d => names.some(w => d.label.toLowerCase().includes(w)))
             veyra.captureDeviceId = (hit || real[0] || veyra.captureDevices[0]).id
             return
         }
@@ -112,7 +134,7 @@ Window {
     // cannot run, the engine switches it back off, and asking again would never end.
     property bool dlssTried: false
     function applyDlss() {
-        if (dlssTried || !saved.dlss || dlssInfo.available !== true) return
+        if (dlssTried || !wantDlss || dlssInfo.available !== true) return
         dlssTried = true
         veyra.videoSrQuality = 0            // 0 = DLSS
         veyra.srTargetFollowDisplay = true  // upscale to the screen Peek is on
@@ -135,7 +157,7 @@ Window {
     }
     property bool boostTried: false
     function applyBoost() {
-        if (boostTried || !saved.boost || boostInfo.available !== true) return
+        if (boostTried || !wantBoost || boostInfo.available !== true) return
         boostTried = true
         veyra.fgBackendName = "dlss"
         veyra.fgMultiplier = 2
@@ -157,9 +179,24 @@ Window {
 
     onVisibilityChanged: () => veyra.setPresentationFullscreen(root.visibility === Window.FullScreen)
     Component.onCompleted: {
+        if (helper) { x = -30000; y = 0; width = 1280; height = 720 }
         plainPicture(); applyDlss(); applyBoost()
         veyra.refreshCaptureDevices(); veyra.refreshAudioDevices()
     }
+    Timer {   // Hooligan's helper starts by itself, and again when the card was gone for a moment
+        interval: 400; repeat: true; running: root.helper
+        onTriggered: {
+            if (!veyra.muted) veyra.muted = true
+            if (!veyra.virtualCameraEnabled) { veyra.setPreference("virtualCameraFps", root.wantBoost ? 120 : 60); veyra.setVirtualCameraEnabled(true) }
+            if (root.live || veyra.openingSource || veyra.captureQueryBusy) return
+            if (!veyra.captureDeviceId) { veyra.refreshCaptureDevices(); return }
+            if (!veyra.capturePixelId) { root.pickDefaults(); return }
+            const none = veyra.captureAudioInputs[0]   // Hooligan brings the sound in itself
+            if (none && String(veyra.captureAudioChoice) !== String(none.id)) veyra.captureAudioChoice = none.id
+            root.start()
+        }
+    }
+    onClosing: if (helper) veyra.uninstallVirtualCamera()   // leave no extra camera behind in other programs
     Timer { id: grace; interval: 2500; onTriggered: root.graceOver = true }
     Connections {
         target: veyra
